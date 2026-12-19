@@ -246,6 +246,7 @@ gSpecials::
 	def_special GetRecordedCyclingRoadResults
 	def_special Special_BeginCyclingRoadChallenge
 	def_special GetPlayerAvatarBike
+	def_special UpdatePlayerAvatarOutfit
 	def_special FinishCyclingRoadChallenge
 	def_special UpdateCyclingRoadState
 	def_special GetLeadMonFriendshipScore
@@ -567,3 +568,8 @@ gSpecials::
 	def_special SetAbility
 	def_special ObjectEventInteractionGetApricornTreeData
 	def_special ObjectEventInteractionPickApricornTree
+	def_special StartRoamingWildPokemonBattle, requests_effects=TRUE
+	def_special Crafting_ClearIngredients
+	def_special Crafting_PushBagItems
+	def_special Crafting_AddIngredient
+	def_special Crafting_TryCraft

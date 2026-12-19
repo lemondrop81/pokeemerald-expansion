@@ -22,6 +22,7 @@
 #include "fldeff.h"
 #include "follower_npc.h"
 #include "item.h"
+#include "nuzlocke.h"
 #include "item_menu.h"
 #include "item_use.h"
 #include "mail.h"
@@ -60,6 +61,7 @@ static void PlayerFaceHiddenItem(u8);
 static void CheckForHiddenItemsInMapConnection(u8);
 static void Task_OpenRegisteredPokeblockCase(u8);
 static void Task_AccessPokemonBoxLink(u8);
+static void Task_UseCraftBundle(u8);
 static void ItemUseOnFieldCB_Bike(u8);
 static void ItemUseOnFieldCB_Rod(u8);
 static void ItemUseOnFieldCB_Itemfinder(u8);
@@ -243,8 +245,6 @@ void ItemUseOutOfBattle_Mail(u8 taskId)
     Task_FadeAndCloseBagMenu(taskId);
 }
 
-STATIC_ASSERT(I_EXP_SHARE_ITEM < GEN_6 || I_EXP_SHARE_FLAG > TEMP_FLAGS_END, YouNeedToSetAFlagToUseGen6ExpShare);
-
 void ItemUseOutOfBattle_ExpShare(u8 taskId)
 {
 #if I_EXP_SHARE_ITEM >= GEN_6
@@ -264,7 +264,7 @@ void ItemUseOutOfBattle_ExpShare(u8 taskId)
         else
             DisplayItemMessage(taskId, FONT_NORMAL, gText_ExpShareOn, CloseItemMessage);
     }
-    FlagToggle(I_EXP_SHARE_FLAG);
+    gSaveBlock2Ptr->optionsExpShare = !gSaveBlock2Ptr->optionsExpShare;
 #else
     DisplayDadsAdviceCannotUseItemMessage(taskId, gTasks[taskId].tUsingRegisteredKeyItem);
 #endif
@@ -747,9 +747,21 @@ void ItemUseOutOfBattle_PokemonBoxLink(u8 taskId)
     SetUpItemUseOnFieldCallback(taskId);
 }
 
+void ItemUseOutOfBattle_CraftBundle(u8 taskId)
+{
+    sItemUseOnFieldCB = Task_UseCraftBundle;
+    SetUpItemUseOnFieldCallback(taskId);
+}
+
 static void Task_AccessPokemonBoxLink(u8 taskId)
 {
     ScriptContext_SetupScript(EventScript_AccessPokemonBoxLink);
+    DestroyTask(taskId);
+}
+
+static void Task_UseCraftBundle(u8 taskId)
+{
+    ScriptContext_SetupScript(Crafting_EventScript_CraftBundle);
     DestroyTask(taskId);
 }
 
@@ -1149,6 +1161,8 @@ static u32 GetBallThrowableState(void)
     else if (B_SEMI_INVULNERABLE_CATCH >= GEN_4 &&  IsSemiInvulnerable(GetCatchingBattler(), CHECK_ALL))
         return BALL_THROW_UNABLE_SEMI_INVULNERABLE;
     else if (FlagGet(B_FLAG_NO_CATCHING) || !IsAllowedToUseBag())
+        return BALL_THROW_UNABLE_DISABLED_FLAG;
+    else if (IsNuzlockeActive() && !IsNuzlockeCatchable())
         return BALL_THROW_UNABLE_DISABLED_FLAG;
 
     return BALL_THROW_ABLE;

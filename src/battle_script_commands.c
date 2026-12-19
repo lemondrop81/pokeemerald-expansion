@@ -32,6 +32,7 @@
 #include "mail.h"
 #include "event_data.h"
 #include "pokemon_storage_system.h"
+#include "nuzlocke.h"
 #include "task.h"
 #include "naming_screen.h"
 #include "battle_setup.h"
@@ -71,6 +72,7 @@
 #include "follower_npc.h"
 #include "load_save.h"
 #include "test/test_runner_battle.h"
+#include "difficulty.h"
 
 // table to avoid ugly powing on gba (courtesy of doesnt)
 // this returns (i^2.5)/4
@@ -4295,6 +4297,7 @@ static void Cmd_tryfaintmon(void)
             gBattlescriptCurrInstr = faintScript;
             if (IsOnPlayerSide(battler))
             {
+                NuzlockeMarkMonDead(&gPlayerParty[gBattlerPartyIndexes[battler]]);
                 gHitMarker |= HITMARKER_PLAYER_FAINTED;
                 if (gBattleResults.playerFaintCounter < 255)
                     gBattleResults.playerFaintCounter++;
@@ -4515,8 +4518,6 @@ static void Cmd_jumpbasedontype(void)
     }
 }
 
-FEATURE_FLAG_ASSERT(I_EXP_SHARE_FLAG, YouNeedToSetTheExpShareFlagToAnUnusedFlag);
-
 static bool32 BattleTypeAllowsExp(void)
 {
     if (RECORDED_WILD_BATTLE)
@@ -4549,6 +4550,16 @@ static u32 GetMonHoldEffect(struct Pokemon *mon)
         holdEffect = GetItemHoldEffect(item);
 
     return holdEffect;
+}
+
+static bool32 IsExpShareActive(enum HoldEffect holdEffect)
+{
+#if I_EXP_SHARE_ITEM >= GEN_6
+    (void)holdEffect;
+    return IsGen6ExpShareEnabled();
+#else
+    return holdEffect == HOLD_EFFECT_EXP_SHARE;
+#endif
 }
 
 static void Cmd_getexp(void)
@@ -4595,7 +4606,7 @@ static void Cmd_getexp(void)
                     viaSentIn++;
 
                 holdEffect = GetMonHoldEffect(&gPlayerParty[i]);
-                if (holdEffect == HOLD_EFFECT_EXP_SHARE || IsGen6ExpShareEnabled())
+                if (IsExpShareActive(holdEffect))
                 {
                     expShareBits |= 1u << i;
                     viaExpShare++;
@@ -4664,7 +4675,7 @@ static void Cmd_getexp(void)
             bool32 wasSentOut = (gBattleStruct->expSentInMons & (1u << *expMonId)) != 0;
             holdEffect = GetMonHoldEffect(&gPlayerParty[*expMonId]);
 
-            if ((holdEffect != HOLD_EFFECT_EXP_SHARE && !wasSentOut && !IsGen6ExpShareEnabled())
+            if ((!IsExpShareActive(holdEffect) && !wasSentOut)
              || GetMonData(&gPlayerParty[*expMonId], MON_DATA_SPECIES_OR_EGG) == SPECIES_EGG)
             {
                 gBattleScripting.getexpState = 5;
@@ -4699,7 +4710,7 @@ static void Cmd_getexp(void)
                     else
                         gBattleStruct->battlerExpReward = 0;
 
-                    if ((holdEffect == HOLD_EFFECT_EXP_SHARE || IsGen6ExpShareEnabled())
+                    if (IsExpShareActive(holdEffect)
                         && (B_SPLIT_EXP < GEN_6 || gBattleStruct->battlerExpReward == 0)) // only give exp share bonus in later gens if the mon wasn't sent out
                     {
                         gBattleStruct->battlerExpReward += GetSoftLevelCapExpValue(gPlayerParty[*expMonId].level, gBattleStruct->expShareExpValue);;
@@ -8541,7 +8552,7 @@ static u32 GetTrainerMoneyToGive(u16 trainerId)
             moneyReward = 4 * lastMonLevel * gBattleStruct->moneyMultiplier * trainerMoney;
     }
 
-    return moneyReward;
+    return GetDifficultyAdjustedMoney(moneyReward);
 }
 
 static void Cmd_getmoneyreward(void)
@@ -10939,7 +10950,7 @@ static void Cmd_givepaydaymoney(void)
 
     if (!(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK)) && gPaydayMoney != 0)
     {
-        u32 bonusMoney = gPaydayMoney * gBattleStruct->moneyMultiplier;
+        u32 bonusMoney = GetDifficultyAdjustedMoney(gPaydayMoney * gBattleStruct->moneyMultiplier);
         AddMoney(&gSaveBlock1Ptr->money, bonusMoney);
 
         PREPARE_HWORD_NUMBER_BUFFER(gBattleTextBuff1, 5, bonusMoney)
@@ -13586,6 +13597,12 @@ static void Cmd_handleballthrow(void)
         BtlController_EmitBallThrowAnim(gBattlerAttacker, B_COMM_TO_CONTROLLER, BALL_3_SHAKES_SUCCESS);
         MarkBattlerForControllerExec(gBattlerAttacker);
         gBattlescriptCurrInstr = BattleScript_WallyBallThrow;
+    }
+    else if (IsNuzlockeActive() && !IsNuzlockeCatchable())
+    {
+        BtlController_EmitBallThrowAnim(gBattlerAttacker, B_COMM_TO_CONTROLLER, BALL_TRAINER_BLOCK);
+        MarkBattlerForControllerExec(gBattlerAttacker);
+        gBattlescriptCurrInstr = BattleScript_NuzlockeBallBlock;
     }
     else
     {

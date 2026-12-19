@@ -21,8 +21,16 @@ EventScript_CutTreeDown:: @ fallthrough
 	applymovement VAR_LAST_TALKED, Movement_CutTreeDown
 	waitmovement 0
 	removeobject VAR_LAST_TALKED
+	random 5
+	call_if_eq VAR_RESULT, 0, EventScript_CutTreeBerryReward
 	releaseall
 	end
+
+EventScript_CutTreeBerryReward::
+	random LAST_BERRY_INDEX - FIRST_BERRY_INDEX + 1
+	addvar VAR_RESULT, FIRST_BERRY_INDEX
+	giveitem VAR_RESULT
+	return
 
 @ Use cut from party menu
 EventScript_UseCut::
@@ -164,8 +172,60 @@ EventScript_FollowerJumpWest:
 	return
 
 EventScript_EndSmash::
+	@ 1 in 5 chance of finding an evolution stone
+	random 30
+	call_if_eq VAR_RESULT, 1, EventScript_RockSmashItem1
+	call_if_eq VAR_RESULT, 2, EventScript_RockSmashItem2
+	call_if_eq VAR_RESULT, 3, EventScript_RockSmashItem3
+	call_if_eq VAR_RESULT, 4, EventScript_RockSmashItem4
+	call_if_eq VAR_RESULT, 5, EventScript_RockSmashItem5
+	call_if_eq VAR_RESULT, 6, EventScript_RockSmashItem6
+	call_if_eq VAR_RESULT, 7, EventScript_RockSmashItem7
+	call_if_eq VAR_RESULT, 8, EventScript_RockSmashItem8
+	call_if_eq VAR_RESULT, 9, EventScript_RockSmashItem9
+	call_if_eq VAR_RESULT, 10, EventScript_RockSmashItem10
 	releaseall
 	end
+
+EventScript_RockSmashItem1::
+	giveitem ITEM_SUN_STONE
+	return
+
+EventScript_RockSmashItem2::
+	giveitem ITEM_MOON_STONE
+	return
+
+EventScript_RockSmashItem3::
+	giveitem ITEM_FIRE_STONE
+	return
+
+EventScript_RockSmashItem4::
+	giveitem ITEM_THUNDER_STONE
+	return
+
+EventScript_RockSmashItem5::
+	giveitem ITEM_WATER_STONE
+	return
+
+EventScript_RockSmashItem6::
+	giveitem ITEM_LEAF_STONE
+	return
+
+EventScript_RockSmashItem7::
+	giveitem ITEM_SHINY_STONE
+	return
+
+EventScript_RockSmashItem8::
+	giveitem ITEM_DUSK_STONE
+	return
+
+EventScript_RockSmashItem9::
+	giveitem ITEM_DAWN_STONE
+	return
+
+EventScript_RockSmashItem10::
+	giveitem ITEM_ICE_STONE
+	return
 
 Movement_WalkUp:
 	walk_up
@@ -456,6 +516,15 @@ EventScript_UseRockClimb::
 	waitstate
 	goto EventScript_EndRockClimb
 	end
+
+EventScript_RoamerNearby::
+	lockall
+	msgbox EventScript_RoamerNearby_Text, MSGBOX_DEFAULT
+	releaseall
+	end
+
+EventScript_RoamerNearby_Text:
+	.string "A powerful presence is nearby…$"
 
 EventScript_CantRockClimb::
 	msgbox Text_CantRockClimb, MSGBOX_DEFAULT

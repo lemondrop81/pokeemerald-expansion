@@ -27,6 +27,7 @@
 #include "battle_records.h"
 #include "item.h"
 #include "pokedex.h"
+#include "quests.h"
 #include "apprentice.h"
 #include "frontier_util.h"
 #include "pokedex.h"
@@ -100,6 +101,14 @@ static void SetDefaultOptions(void)
     gSaveBlock2Ptr->optionsSound = OPTIONS_SOUND_MONO;
     gSaveBlock2Ptr->optionsBattleStyle = OPTIONS_BATTLE_STYLE_SHIFT;
     gSaveBlock2Ptr->optionsBattleSceneOff = FALSE;
+    gSaveBlock2Ptr->optionsAutoRun = FALSE;
+    gSaveBlock2Ptr->optionsForceDoubleWildBattles = FALSE;
+    gSaveBlock2Ptr->optionsDynamicWildLevels = FALSE;
+    gSaveBlock2Ptr->optionsDynamicTrainerLevels = FALSE;
+    gSaveBlock2Ptr->optionsExpShare = TRUE;
+    gSaveBlock2Ptr->optionsFollowerPokemon = FALSE;
+    gSaveBlock2Ptr->optionsHideEffectiveness = FALSE;
+    gSaveBlock2Ptr->optionsWildShinyOdds = SHINY_ODDS_OPTION_DEFAULT;
     gSaveBlock2Ptr->regionMapZoom = FALSE;
 }
 
@@ -153,6 +162,9 @@ void ResetMenuAndMonGlobals(void)
 
 void NewGameInitData(void)
 {
+    bool8 nuzlockeSelected = FlagGet(FLAG_NUZLOCKE);
+    u8 questId;
+
     if (gSaveFileStatus == SAVE_STATUS_EMPTY || gSaveFileStatus == SAVE_STATUS_CORRUPT)
         RtcReset();
 
@@ -171,6 +183,14 @@ void NewGameInitData(void)
     PlayTimeCounter_Reset();
     ClearPokedexFlags();
     InitEventData();
+    QuestMenu_ResetMenuSaveData();
+    for (questId = QUEST_1; questId <= QUEST_6; questId++)
+    {
+        QuestMenu_GetSetQuestState(questId, FLAG_SET_UNLOCKED);
+        QuestMenu_GetSetQuestState(questId, FLAG_SET_ACTIVE);
+    }
+    FlagSet(FLAG_SYS_QUEST_MENU_GET);
+    EnableNationalPokedex();
     ClearTVShowData();
     ResetGabbyAndTy();
     ClearSecretBases();
@@ -189,6 +209,7 @@ void NewGameInitData(void)
     DeactivateAllRoamers();
     gSaveBlock1Ptr->registeredItem = ITEM_NONE;
     ClearBag();
+    AddBagItem(ITEM_CRAFT_BUNDLE, 1);
     NewGameInitPCItems();
     ClearPokeblocks();
     ClearDecorationInventories();
@@ -216,6 +237,11 @@ void NewGameInitData(void)
     if (DN_FLAG_DEXNAV_GET != 0)
         FlagSet(DN_FLAG_DEXNAV_GET);
     ClearFollowerNPCData();
+
+    if (nuzlockeSelected)
+        FlagSet(FLAG_NUZLOCKE);
+    else
+        FlagClear(FLAG_NUZLOCKE);
 }
 
 static void ResetMiniGamesRecords(void)

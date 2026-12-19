@@ -19,6 +19,7 @@
 #include "constants/cable_club.h"
 #include "constants/coins.h"
 #include "constants/contest.h"
+#include "constants/crafting.h"
 #include "constants/daycare.h"
 #include "constants/decorations.h"
 #include "constants/difficulty.h"
@@ -700,6 +701,7 @@ EventScript_SetBrineyLocation_Route109::
 	.include "data/scripts/record_mix.inc"
 	.include "data/scripts/pc.inc"
 	.include "data/scripts/move_relearner.inc"
+	.include "data/scripts/crafting.inc"
 
 @ scripts/notices.inc? signs.inc? See comment about text/notices.inc
 Common_EventScript_ShowPokemartSign::
@@ -1092,6 +1094,27 @@ Common_EventScript_RemoveStaticPokemon::
 	fadescreenswapbuffers FADE_FROM_BLACK
 	release
 	end
+
+Common_EventScript_RoamingWildPokemon::
+	lock
+	faceplayer
+	specialvar VAR_RESULT, StartRoamingWildPokemonBattle
+	goto_if_eq VAR_RESULT, FALSE, Common_EventScript_RoamingWildPokemonGone
+	specialvar VAR_RESULT, GetBattleOutcome
+	goto_if_eq VAR_RESULT, B_OUTCOME_PLAYER_TELEPORTED, Common_EventScript_RoamingWildPokemonEnd
+	removeobject VAR_LAST_TALKED
+Common_EventScript_RoamingWildPokemonEnd::
+	release
+	end
+
+Common_EventScript_RoamingWildPokemonGone::
+	msgbox Common_Text_RoamingWildPokemonGone, MSGBOX_DEFAULT
+	removeobject VAR_LAST_TALKED
+	release
+	end
+
+Common_Text_RoamingWildPokemonGone:
+	.string "The POKéMON darted into the grass!$"
 
 Common_EventScript_LegendaryFlewAway::
 	fadescreenswapbuffers FADE_TO_BLACK

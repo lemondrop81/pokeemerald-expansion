@@ -34,6 +34,7 @@
 #include "pokedex.h"
 #include "pokeblock.h"
 #include "pokemon.h"
+#include "nuzlocke.h"
 #include "pokemon_animation.h"
 #include "pokemon_icon.h"
 #include "pokemon_summary_screen.h"
@@ -94,6 +95,7 @@ EWRAM_DATA struct Pokemon gEnemyParty[PARTY_SIZE] = {0};
 EWRAM_DATA struct SpriteTemplate gMultiuseSpriteTemplate = {0};
 EWRAM_DATA static struct MonSpritesGfxManager *sMonSpritesGfxManagers[MON_SPR_GFX_MANAGERS_COUNT] = {NULL};
 EWRAM_DATA static u8 sTriedEvolving = 0;
+EWRAM_DATA static bool32 sWildShinyOddsActive = FALSE;
 EWRAM_DATA u16 gFollowerSteps = 0;
 
 #include "data/abilities.h"
@@ -1037,6 +1039,30 @@ void CreateMon(struct Pokemon *mon, u16 species, u8 level, u8 fixedIV, u8 hasFix
     CalculateMonStats(mon);
 }
 
+void SetWildShinyOddsActive(bool32 active)
+{
+    sWildShinyOddsActive = active;
+}
+
+static u32 GetShinyOddsForMon(void)
+{
+    if (!sWildShinyOddsActive)
+        return SHINY_ODDS;
+
+    switch (gSaveBlock2Ptr->optionsWildShinyOdds)
+    {
+    case SHINY_ODDS_OPTION_1_IN_1000:
+        return 66;
+    case SHINY_ODDS_OPTION_1_IN_100:
+        return 655;
+    case SHINY_ODDS_OPTION_1_IN_4:
+        return 16384;
+    case SHINY_ODDS_OPTION_DEFAULT:
+    default:
+        return SHINY_ODDS;
+    }
+}
+
 void CreateBoxMon(struct BoxPokemon *boxMon, u16 species, u8 level, u8 fixedIV, u8 hasFixedPersonality, u32 fixedPersonality, u8 otIdType, u32 fixedOtId)
 {
     u8 speciesName[POKEMON_NAME_LENGTH + 1];
@@ -1047,6 +1073,7 @@ void CreateBoxMon(struct BoxPokemon *boxMon, u16 species, u8 level, u8 fixedIV, 
     enum Stat availableIVs[NUM_STATS];
     enum Stat selectedIvs[NUM_STATS];
     bool32 isShiny;
+    u32 shinyOdds = GetShinyOddsForMon();
 
     ZeroBoxMonData(boxMon);
 
@@ -1059,7 +1086,7 @@ void CreateBoxMon(struct BoxPokemon *boxMon, u16 species, u8 level, u8 fixedIV, 
     else if (otIdType == OT_ID_PRESET)
     {
         value = fixedOtId;
-        isShiny = GET_SHINY_VALUE(value, hasFixedPersonality ? fixedPersonality : personality) < SHINY_ODDS;
+        isShiny = GET_SHINY_VALUE(value, hasFixedPersonality ? fixedPersonality : personality) < shinyOdds;
     }
     else // Player is the OT
     {
@@ -1095,13 +1122,13 @@ void CreateBoxMon(struct BoxPokemon *boxMon, u16 species, u8 level, u8 fixedIV, 
             if (gDexNavSpecies)
                 totalRerolls += CalculateDexNavShinyRolls();
 
-            while (GET_SHINY_VALUE(value, personality) >= SHINY_ODDS && totalRerolls > 0)
+            while (GET_SHINY_VALUE(value, personality) >= shinyOdds && totalRerolls > 0)
             {
                 personality = Random32();
                 totalRerolls--;
             }
 
-            isShiny = GET_SHINY_VALUE(value, personality) < SHINY_ODDS;
+            isShiny = GET_SHINY_VALUE(value, personality) < shinyOdds;
         }
     }
 
@@ -2703,6 +2730,9 @@ u32 GetBoxMonData3(struct BoxPokemon *boxMon, s32 field, u8 *data)
                 }.combinedValue;
             }
             break;
+        case MON_DATA_DEAD:
+            retVal = boxMon->isDead;
+            break;
         default:
             break;
         }
@@ -2804,7 +2834,22 @@ u32 GetBoxMonData2(struct BoxPokemon *boxMon, s32 field)
 
 void SetMonData(struct Pokemon *mon, s32 field, const void *dataArg)
 {
-    const u8 *data = dataArg;
+    u16 zeroHp = 0;
+    u16 fullHpLoss;
+    const u8 *data;
+
+    if (IsNuzlockeActive() && GetMonData(mon, MON_DATA_DEAD))
+    {
+        if (field == MON_DATA_HP)
+            dataArg = &zeroHp;
+        else if (field == MON_DATA_HP_LOST)
+        {
+            fullHpLoss = mon->maxHP;
+            dataArg = &fullHpLoss;
+        }
+    }
+
+    data = dataArg;
 
     switch (field)
     {
@@ -2858,6 +2903,9 @@ void SetMonData(struct Pokemon *mon, s32 field, const void *dataArg)
         SetBoxMonData(&mon->box, field, data);
         break;
     }
+
+    if (field == MON_DATA_HP || field == MON_DATA_HP_LOST)
+        NuzlockeHandleFaint(mon);
 }
 
 void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
@@ -3129,6 +3177,9 @@ void SetBoxMonData(struct BoxPokemon *boxMon, s32 field, const void *dataArg)
             substruct1->evolutionTracker2 = evoTracker.tracker2;
             break;
         }
+        case MON_DATA_DEAD:
+            SET8(boxMon->isDead);
+            break;
         default:
             break;
         }
@@ -5695,6 +5746,8 @@ u32 GetRelearnerLevelUpMoves(struct Pokemon *mon, u16 *moves)
     u32 numMoves = 0;
     u32 species = GetMonData(mon, MON_DATA_SPECIES, 0);
     u32 level = (P_ENABLE_ALL_LEVEL_UP_MOVES ? MAX_LEVEL : GetMonData(mon, MON_DATA_LEVEL, 0));
+    u32 preEvolutionLevel = (P_ENABLE_ALL_LEVEL_UP_MOVES ? MAX_LEVEL
+                           : (level > MAX_LEVEL_DIFF_PRE_EV ? level - MAX_LEVEL_DIFF_PRE_EV : 1));
 
     for (u32 i = 0; i < MAX_MON_MOVES; i++)
         learnedMoves[i] = GetMonData(mon, MON_DATA_MOVE1 + i, 0);
@@ -5729,6 +5782,7 @@ u32 GetRelearnerLevelUpMoves(struct Pokemon *mon, u16 *moves)
         }
 
         species = (P_PRE_EVO_MOVES ? GetSpeciesPreEvolution(species) : SPECIES_NONE);
+        level = preEvolutionLevel;
     } while (species != SPECIES_NONE);
 
     if (P_SORT_MOVES)
@@ -5921,6 +5975,8 @@ bool32 HasRelearnerLevelUpMoves(struct Pokemon *mon)
         learnedMoves[i] = GetMonData(mon, MON_DATA_MOVE1 + i, 0);
 
     u32 level = (P_ENABLE_ALL_LEVEL_UP_MOVES ? MAX_LEVEL : GetMonData(mon, MON_DATA_LEVEL, 0));
+    u32 preEvolutionLevel = (P_ENABLE_ALL_LEVEL_UP_MOVES ? MAX_LEVEL
+                           : (level > MAX_LEVEL_DIFF_PRE_EV ? level - MAX_LEVEL_DIFF_PRE_EV : 1));
 
     do
     {
@@ -5936,6 +5992,7 @@ bool32 HasRelearnerLevelUpMoves(struct Pokemon *mon)
         }
 
         species = (P_PRE_EVO_MOVES ? GetSpeciesPreEvolution(species) : SPECIES_NONE);
+        level = preEvolutionLevel;
 
     } while (species != SPECIES_NONE);
 

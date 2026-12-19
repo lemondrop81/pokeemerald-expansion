@@ -21,6 +21,7 @@
 #include "constants/easy_chat.h"
 #include "constants/trainer_hill.h"
 #include "constants/items.h"
+#include "constants/quests.h"
 #include "config/save.h"
 
 // Prevent cross-jump optimization.
@@ -587,11 +588,19 @@ struct SaveBlock2
              u16 optionsSound:1; // OPTIONS_SOUND_[MONO/STEREO]
              u16 optionsBattleStyle:1; // OPTIONS_BATTLE_STYLE_[SHIFT/SET]
              u16 optionsBattleSceneOff:1; // whether battle animations are disabled
+             u16 optionsAutoBattle:1; // whether battles are controlled by AI automatically
+             u16 optionsForceDoubleWildBattles:1; // whether wild encounters can become double battles
+             u16 optionsDynamicWildLevels:1; // whether wild levels match trainer party average within ±3
+             u16 optionsDynamicTrainerLevels:1; // whether trainer levels match player party average within ±3
              u16 regionMapZoom:1; // whether the map is zoomed in
-             //u16 padding1:4;
              //u16 padding2;
     /*0x18*/ struct Pokedex pokedex;
-    /*0x90*/ u8 filler_90[0x8];
+    /*0x90*/ u8 optionsExpShare; // whether all party Pokémon gain experience
+    /*0x91*/ u8 optionsAutoRun; // whether the player runs without holding B
+    /*0x92*/ u8 optionsFollowerPokemon; // whether the first eligible party Pokémon follows the player
+    /*0x93*/ u8 optionsHideEffectiveness; // whether move type effectiveness is hidden in battle
+    /*0x94*/ u8 optionsWildShinyOdds;
+             u8 filler_95[0x3];
     /*0x98*/ struct Time localTimeOffset;
     /*0xA0*/ struct Time lastBerryTreeUpdate;
     /*0xA8*/ u32 gcnLinkFlags; // Read by Pokémon Colosseum/XD
@@ -609,6 +618,8 @@ struct SaveBlock2
 #endif //FREE_RECORD_MIXING_HALL_RECORDS
     /*0x624*/ u16 contestLinkResults[CONTEST_CATEGORIES_COUNT][CONTESTANT_COUNT];
     /*0x64C*/ struct BattleFrontier frontier;
+             u8 questData[(QUEST_COUNT * 5 + 7) / 8];
+             u8 subQuests[(SUB_QUEST_COUNT + 7) / 8];
 }; // sizeof=0xF2C
 
 extern struct SaveBlock2 *gSaveBlock2Ptr;
